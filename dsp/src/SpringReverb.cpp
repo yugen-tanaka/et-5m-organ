@@ -15,6 +15,10 @@ constexpr double kPi = 3.1415926535897932384626433832795;
 
 } // namespace
 
+SpringReverb::SpringReverb()
+    : apBuf_(4 * kMaxDelaySamples, 0.0),
+      fbBuf_(4 * kMaxDelaySamples, 0.0) {}
+
 void SpringReverb::buildDriverMna() noexcept {
     driverMna_.clearNetlist(sampleRateOs_);
     // Nodes: 0:vin, 1:g6t, 2:k6t, 3:p6t, 4:g16p, 5:k6p, 6:p6p, 7:brev, 8:p6pw, 9:rev_drv
@@ -118,8 +122,8 @@ void SpringReverb::reset() noexcept {
     smoothedHallTone_ = hallTone_;
     driverMna_.resetState();
     sumMna_.resetState();
-    for (auto& b : apBuf_) b.fill(0.0);
-    for (auto& b : fbBuf_) b.fill(0.0);
+    std::fill(apBuf_.begin(), apBuf_.end(), 0.0);
+    std::fill(fbBuf_.begin(), fbBuf_.end(), 0.0);
     apPos_.fill(0);
     fbPos_.fill(0);
     fbLpState_.fill(0.0);
@@ -133,13 +137,14 @@ void SpringReverb::setHallTone(double hall01) noexcept {
 double SpringReverb::processTank(double vRevDrv) noexcept {
     double y = vRevDrv;
     for (std::size_t i = 0; i < 4; ++i) {
+        const std::size_t base = i * kMaxDelaySamples;
         const int d = apDelays_[i];
         int p = apPos_[i];
         int readPos = p - d;
         if (readPos < 0) readPos += static_cast<int>(kMaxDelaySamples);
-        const double xd = apBuf_[i][static_cast<std::size_t>(readPos)];
+        const double xd = apBuf_[base + static_cast<std::size_t>(readPos)];
         const double vk = y - kApGain[i] * xd;
-        apBuf_[i][static_cast<std::size_t>(p)] = vk;
+        apBuf_[base + static_cast<std::size_t>(p)] = vk;
         y = kApGain[i] * vk + xd;
         if (++p >= static_cast<int>(kMaxDelaySamples)) p = 0;
         apPos_[i] = p;
@@ -147,16 +152,17 @@ double SpringReverb::processTank(double vRevDrv) noexcept {
 
     double out = 0.0;
     for (std::size_t i = 0; i < 4; ++i) {
+        const std::size_t base = i * kMaxDelaySamples;
         const int d = fbDelays_[i];
         int p = fbPos_[i];
         int readPos = p - d;
         if (readPos < 0) readPos += static_cast<int>(kMaxDelaySamples);
-        const double xd = fbBuf_[i][static_cast<std::size_t>(readPos)];
+        const double xd = fbBuf_[base + static_cast<std::size_t>(readPos)];
         const double lp = lpB0_ * xd + lpB1_ * fbPrevDelayOut_[i] - lpA1_ * fbLpState_[i];
         fbPrevDelayOut_[i] = xd;
         fbLpState_[i] = lp;
         const double bufVal = y + kFbGain[i] * lp;
-        fbBuf_[i][static_cast<std::size_t>(p)] = bufVal;
+        fbBuf_[base + static_cast<std::size_t>(p)] = bufVal;
         out += bufVal;
         if (++p >= static_cast<int>(kMaxDelaySamples)) p = 0;
         fbPos_[i] = p;

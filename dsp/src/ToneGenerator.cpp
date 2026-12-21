@@ -13,6 +13,8 @@ constexpr double kPi = 3.1415926535897932384626433832795;
 
 } // namespace
 
+ToneGenerator::ToneGenerator() : tables_(static_cast<std::size_t>(kNumPitches)) {}
+
 void ToneGenerator::prepare(double sampleRateOs) noexcept {
     sampleRateOs_ = std::max(16000.0, sampleRateOs);
     updateFrequencies();

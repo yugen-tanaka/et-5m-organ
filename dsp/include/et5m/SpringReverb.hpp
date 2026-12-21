@@ -4,6 +4,7 @@
 #include "et5m/SpiceTables.hpp"
 
 #include <array>
+#include <vector>
 
 namespace et5m::dsp {
 
@@ -19,6 +20,8 @@ namespace et5m::dsp {
 class SpringReverb {
 public:
     static constexpr std::size_t kMaxDelaySamples = 16384;
+
+    SpringReverb();
 
     void prepare(double sampleRateOs, bool standaloneSpiceTestMode = false) noexcept;
     void reset() noexcept;
@@ -55,12 +58,12 @@ private:
     SumMna sumMna_{};
 
     // 4 cascaded allpass dispersion stages
-    std::array<std::array<double, kMaxDelaySamples>, 4> apBuf_{};
+    std::vector<double> apBuf_; // 4 * kMaxDelaySamples
     std::array<int, 4> apDelays_{};
     std::array<int, 4> apPos_{};
 
     // 4 parallel damped feedback delay lines
-    std::array<std::array<double, kMaxDelaySamples>, 4> fbBuf_{};
+    std::vector<double> fbBuf_; // 4 * kMaxDelaySamples
     std::array<int, 4> fbDelays_{};
     std::array<int, 4> fbPos_{};
     std::array<double, 4> fbLpState_{};

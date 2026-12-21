@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace et5m::dsp {
 
@@ -31,6 +32,8 @@ public:
         kTrumpetBit  = 1u << 3,
         kFluteBit    = 1u << 4,
     };
+
+    UpperManual();
 
     void prepare(double sampleRateOs,
                  bool coupledChassisMode = true,
@@ -113,7 +116,7 @@ private:
     std::array<double, kLutSize> gcolLut_{};
 
     // 32 stop-combination MNA networks + click-free crossfade
-    std::array<FilterMna, 32> filters_{};
+    std::vector<FilterMna> filters_;
     uint8_t activeMask_{0x02}; // DIAPASON default
     uint8_t targetMask_{0x02};
     uint8_t prevMask_{0x02};

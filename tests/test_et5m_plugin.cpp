@@ -11,6 +11,9 @@
 #include <cmath>
 #include <memory>
 
+static_assert(sizeof(et5m::plugin::ET5MAudioProcessor) < 128 * 1024,
+              "ET5MAudioProcessor inline footprint must stay stack-safe");
+
 namespace {
 
 void setParamNormalized(juce::AudioProcessorValueTreeState& apvts, const char* id, float plainVal) {

@@ -17,6 +17,8 @@ constexpr std::array<double, UpperManual::kNumSeats> kSeatCapFarads = {
 
 } // namespace
 
+UpperManual::UpperManual() : filters_(32) {}
+
 double UpperManual::solveKeyerOp(double vcap, double vbias, double& outVbExt, double& outIb) noexcept {
     const auto& p = kQgePnpNominal;
     constexpr double rBias = 7000.0;

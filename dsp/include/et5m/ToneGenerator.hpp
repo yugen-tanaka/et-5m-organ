@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 namespace et5m::dsp {
 
@@ -21,6 +22,8 @@ public:
     static constexpr int kMaxMidi = 84; // C6
     static constexpr int kNumPitches = kMaxMidi - kMinMidi + 1; // 49
     static constexpr std::size_t kTableSize = 1024;
+
+    ToneGenerator();
 
     void prepare(double sampleRateOs) noexcept;
     void resetPhases() noexcept;
@@ -62,7 +65,7 @@ private:
     std::array<double, kNumPitches> phases_{};
     std::array<double, kNumPitches> freqsHz_{};
     std::array<double, kNumPitches> phaseIncs_{};
-    std::array<std::array<double, kTableSize>, kNumPitches> tables_{};
+    std::vector<std::array<double, kTableSize>> tables_;
 };
 
 } // namespace et5m::dsp

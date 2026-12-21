@@ -23,6 +23,12 @@ using namespace et5m::dsp;
 using namespace et5m::tests::golden;
 using Catch::Matchers::WithinAbs;
 
+static_assert(sizeof(ToneGenerator) < 16 * 1024, "ToneGenerator inline footprint must stay stack-safe");
+static_assert(sizeof(UpperManual) < 32 * 1024, "UpperManual inline footprint must stay stack-safe");
+static_assert(sizeof(LowerManualAndMixer) < 32 * 1024, "LowerManualAndMixer inline footprint must stay stack-safe");
+static_assert(sizeof(SpringReverb) < 32 * 1024, "SpringReverb inline footprint must stay stack-safe");
+static_assert(sizeof(ET5MEngine) < 128 * 1024, "ET5MEngine inline footprint must stay stack-safe");
+
 namespace {
 
 constexpr double kTwoPi = 6.28318530717958647692;
