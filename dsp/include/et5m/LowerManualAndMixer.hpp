@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace et5m::dsp {
 
@@ -28,6 +29,8 @@ public:
         kHornBit     = 1u << 1,
         kDiapasonBit = 1u << 2,
     };
+
+    LowerManualAndMixer();
 
     void prepare(double sampleRateOs,
                  double rMixLoadOhms = 100000.0,
@@ -89,7 +92,7 @@ private:
     int appliedKeyCount_{1};
 
     // 8 Lower stop combinations
-    std::array<LowerFilterMna, 8> lowerFilters_{};
+    std::vector<LowerFilterMna> lowerFilters_;
     uint8_t activeMask_{kDiapasonBit};
     uint8_t targetMask_{kDiapasonBit};
     uint8_t prevMask_{kDiapasonBit};

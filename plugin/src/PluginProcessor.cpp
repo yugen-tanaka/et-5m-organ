@@ -9,7 +9,8 @@ namespace et5m::plugin {
 ET5MAudioProcessor::ET5MAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts_(*this, nullptr, "ET5M_STATE", createParameterLayout()) {
+      apvts_(*this, nullptr, "ET5M_STATE", createParameterLayout()),
+      activeNotes_(16 * 128) {
     rawParams_.bind(apvts_);
     engine_.prepare(48000.0);
     engine_.setState(rawParams_.readEngineState());

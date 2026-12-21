@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <vector>
 
 namespace et5m::plugin {
 
@@ -67,7 +68,7 @@ private:
     et5m::dsp::MidiRouter router_{};
 
     // Per (channel 0..15, note 0..127) routed-target memory prevents stuck notes if MIDI config changes mid-note
-    std::array<ActiveMidiSlot, 16 * 128> activeNotes_{};
+    std::vector<ActiveMidiSlot> activeNotes_;
 
     double cc11Expression_{1.0};
     double cc7Volume_{1.0};

@@ -11,6 +11,8 @@ constexpr double kLowerKeySourceR = 5905.0; // 1.905 kOhm Thevenin + 4 kOhm Lowe
 
 } // namespace
 
+LowerManualAndMixer::LowerManualAndMixer() : lowerFilters_(8) {}
+
 void LowerManualAndMixer::buildSingleLowerFilter(uint8_t mask, LowerFilterMna& mna) const noexcept {
     mna.clearNetlist(sampleRateOs_);
 
