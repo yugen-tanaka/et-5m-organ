@@ -64,7 +64,6 @@ private:
         std::unique_ptr<juce::Slider> slider;
         std::unique_ptr<juce::Label> label;
         std::unique_ptr<SliderAttachment> attachment;
-        bool isBay{false};
     };
 
     struct ComboSlot {
@@ -83,14 +82,13 @@ private:
     struct ToggleSlot {
         std::unique_ptr<juce::ToggleButton> button;
         std::unique_ptr<ButtonAttachment> attachment;
-        bool isLeftBay{true};
     };
 
     void addTablet(const char* paramId, const juce::String& title, TabletInk ink, int group);
-    void addKnob(const char* paramId, const juce::String& title, bool isBay, const juce::String& suffix = {});
+    void addKnob(const char* paramId, const juce::String& title, const juce::String& suffix = {});
     void addCombo(const char* paramId, const juce::String& title, const juce::StringArray& items);
     void addHSlider(const char* paramId, const juce::String& title, bool isOctaveRow, bool formatMidiNote);
-    void addToggle(const char* paramId, const juce::String& title, bool isLeftBay);
+    void addToggle(const char* paramId, const juce::String& title);
     void timerCallback() override;
     void syncPresetBox();
 
@@ -119,8 +117,7 @@ private:
     juce::Rectangle<int> leftCheekBounds_;
     juce::Rectangle<int> rightCheekBounds_;
     juce::Rectangle<int> bayBounds_;
-    juce::Rectangle<int> leftCardBounds_;
-    juce::Rectangle<int> rightCardBounds_;
+    juce::Rectangle<int> midiCardBounds_;
     std::array<juce::Rectangle<int>, 3> manualRowBounds_{};
     std::array<juce::Rectangle<int>, 3> manualStatusBounds_{};
     std::array<bool, 3> manualActive_{false, false, false};

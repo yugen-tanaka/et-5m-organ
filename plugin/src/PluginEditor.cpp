@@ -320,27 +320,20 @@ ET5MAudioProcessorEditor::ET5MAudioProcessorEditor(ET5MAudioProcessor& p)
     addTablet(param_ids::upperOboe,     "OBOE",     TabletInk::DarkCharcoal, 2);
     addTablet(param_ids::upperTrumpet,  "TRUMPET",  TabletInk::DarkCharcoal, 2);
 
-    // Group 3: Right Cheekblock Sustain Tablets (3)
+    // Group 3: Right Cheekblock Sustain Tablets (2)
     addTablet(param_ids::pedalSustain,  "PED\nSUST",   TabletInk::DarkCharcoal, 3);
     addTablet(param_ids::upperSustain,  "UPPER\nSUST", TabletInk::DarkCharcoal, 3);
-    addTablet(param_ids::kneeSustain,   "KNEE\nLEVER", TabletInk::DarkCharcoal, 3);
 
     // Left Cheekblock Console Knobs (6) + Right Cheekblock Sustain Time (1)
-    addKnob(param_ids::hallTone,      "HALL TONE",  false);
-    addKnob(param_ids::pedalVolume,   "PEDAL VOL",  false);
-    addKnob(param_ids::manualBalance, "MANUAL BAL", false);
-    addKnob(param_ids::repeatSpeed,   "REPEAT SPD", false);
-    addKnob(param_ids::expression,    "EXPRESSION", false);
-    addKnob(param_ids::masterVolume,  "MASTER VOL", false);
-    addKnob(param_ids::sustainTimeMs, "SUST TIME",  false, " ms");
+    addKnob(param_ids::hallTone,      "HALL TONE");
+    addKnob(param_ids::pedalVolume,   "PEDAL VOL");
+    addKnob(param_ids::manualBalance, "MANUAL BAL");
+    addKnob(param_ids::repeatSpeed,   "REPEAT SPD");
+    addKnob(param_ids::expression,    "EXPRESSION");
+    addKnob(param_ids::masterVolume,  "MASTER VOL");
+    addKnob(param_ids::sustainTimeMs, "SUST TIME", " ms");
 
-    // Lower Bay Left: Tube Amp, Cabinet & Line Out
-    addKnob(param_ids::cabinetMix, "CABINET MIX", true);
-    addKnob(param_ids::tubeAmount, "TUBE DRIVE",  true);
-    addKnob(param_ids::a4Hz,       "A4 TUNING",   true, " Hz");
-    addToggle(param_ids::ampCabBypass, "Bypass Tube Amp & Cabinet (Line Out)", true);
-
-    // Lower Bay Right: MIDI Routing & Manual Split Assignment
+    // Lower Bay: MIDI Routing & Manual Split Assignment
     addCombo(param_ids::midiMode,    "Mode",  {"Multi-Ch", "Split"});
     addCombo(param_ids::upperMidiCh, "UPPER", makeManualMidiChannelChoices());
     addCombo(param_ids::lowerMidiCh, "LOWER", makeManualMidiChannelChoices());
@@ -352,8 +345,8 @@ ET5MAudioProcessorEditor::ET5MAudioProcessorEditor(ET5MAudioProcessor& p)
     addHSlider(param_ids::pedalSplitMax, "Ped Top", false, true);
     addHSlider(param_ids::lowerSplitMax, "Split",   false, true);
 
-    addToggle(param_ids::foldPedalOctave, "Fold Pedal Octave", false);
-    addToggle(param_ids::clampKeyRange,   "Clamp Hardware Range", false);
+    addToggle(param_ids::foldPedalOctave, "Fold Pedal Octave");
+    addToggle(param_ids::clampKeyRange,   "Clamp Hardware Range");
 
     startTimerHz(20);
     timerCallback();
@@ -374,11 +367,10 @@ void ET5MAudioProcessorEditor::addTablet(const char* paramId, const juce::String
     tablets_.push_back(std::move(slot));
 }
 
-void ET5MAudioProcessorEditor::addKnob(const char* paramId, const juce::String& title, bool isBay, const juce::String& suffix) {
+void ET5MAudioProcessorEditor::addKnob(const char* paramId, const juce::String& title, const juce::String& suffix) {
     KnobSlot slot;
-    slot.isBay = isBay;
     slot.slider = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
-    slot.slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, isBay ? 68 : 64, 14);
+    slot.slider->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 14);
     slot.slider->setColour(juce::Slider::textBoxTextColourId, pal::creamText);
     slot.slider->setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     if (suffix.isNotEmpty()) {
@@ -438,9 +430,8 @@ void ET5MAudioProcessorEditor::addHSlider(const char* paramId, const juce::Strin
     hSliders_.push_back(std::move(slot));
 }
 
-void ET5MAudioProcessorEditor::addToggle(const char* paramId, const juce::String& title, bool isLeftBay) {
+void ET5MAudioProcessorEditor::addToggle(const char* paramId, const juce::String& title) {
     ToggleSlot slot;
-    slot.isLeftBay = isLeftBay;
     slot.button = std::make_unique<juce::ToggleButton>(title);
     slot.attachment = std::make_unique<ButtonAttachment>(proc_.apvts(), paramId, *slot.button);
     addAndMakeVisible(*slot.button);
@@ -461,8 +452,8 @@ void ET5MAudioProcessorEditor::timerCallback() {
     };
     if (nextActive != manualActive_) {
         manualActive_ = nextActive;
-        if (!rightCardBounds_.isEmpty()) {
-            repaint(rightCardBounds_);
+        if (!midiCardBounds_.isEmpty()) {
+            repaint(midiCardBounds_);
         }
     }
 }
@@ -497,7 +488,7 @@ void ET5MAudioProcessorEditor::paint(juce::Graphics& g) {
     g.setColour(pal::brassDim.withAlpha(0.45f));
     g.drawRoundedRectangle(cheekRailBounds_.toFloat(), 5.0f, 1.0f);
     drawConsoleGroupLabel(g, leftCheekBounds_,  "VOLUME & MODULATION");
-    drawConsoleGroupLabel(g, rightCheekBounds_, "SUSTAIN & KNEE LEVER");
+    drawConsoleGroupLabel(g, rightCheekBounds_, "SUSTAIN");
 
     // Recessed shared panel cutout slots behind grouped rocker tablets
     for (const auto& pocket : slotPocketBounds_) {
@@ -534,8 +525,7 @@ void ET5MAudioProcessorEditor::paint(juce::Graphics& g) {
             g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
             g.drawText(title, card.withHeight(20).reduced(10, 2), juce::Justification::centredLeft, false);
         };
-        drawBayCard(leftCardBounds_,  "TUBE AMP, CABINET & LINE OUT");
-        drawBayCard(rightCardBounds_, "MIDI ROUTING & MANUAL SPLIT ASSIGNMENT");
+        drawBayCard(midiCardBounds_, "MIDI ROUTING & MANUAL SPLIT ASSIGNMENT");
 
         for (const auto& rowR : manualRowBounds_) {
             if (!rowR.isEmpty()) {
@@ -633,14 +623,13 @@ void ET5MAudioProcessorEditor::resized() {
     cr.removeFromLeft(10);
     rightCheekBounds_ = cr;
 
-    // Layout 5 console knobs in leftCheekBounds_
+    // Layout 6 console knobs in leftCheekBounds_
     auto lc = leftCheekBounds_;
     lc.removeFromTop(15);
-    std::vector<KnobSlot*> leftKnobs, bayKnobs;
+    std::vector<KnobSlot*> leftKnobs;
     KnobSlot* sustKnob = nullptr;
     for (auto& k : knobs_) {
-        if (k.isBay) bayKnobs.push_back(&k);
-        else if (k.label->getText() == "SUST TIME") sustKnob = &k;
+        if (k.label->getText() == "SUST TIME") sustKnob = &k;
         else leftKnobs.push_back(&k);
     }
     if (!leftKnobs.empty()) {
@@ -652,7 +641,7 @@ void ET5MAudioProcessorEditor::resized() {
         }
     }
 
-    // Layout 3 sustain tablets matching top tone tablet aspect ratio & size + sustainTime knob
+    // Layout 2 sustain tablets matching top tone tablet aspect ratio & size + sustainTime knob
     auto rc = rightCheekBounds_;
     if (sustKnob != nullptr) {
         auto sc = rc.removeFromRight(88).reduced(2, 2);
@@ -665,42 +654,19 @@ void ET5MAudioProcessorEditor::resized() {
 
     area.removeFromTop(6);
 
-    // 4. Compact Lower Grille-Cloth Enclosure Bay
+    // 4. Compact Lower Grille-Cloth Enclosure Bay (centered MIDI Routing card)
     bayBounds_ = area;
     auto bayInner = bayBounds_.reduced(10, 8);
-    leftCardBounds_ = bayInner.removeFromLeft(static_cast<int>(bayInner.getWidth() * 0.36f));
-    bayInner.removeFromLeft(10);
-    rightCardBounds_ = bayInner;
+    const int cardW = std::min(bayInner.getWidth(), 700);
+    midiCardBounds_ = bayInner.withSizeKeepingCentre(cardW, bayInner.getHeight());
 
-    // Left Card: 3 compact knobs (CABINET MIX, TUBE DRIVE, A4 TUNING) + Bypass checkbox
-    auto lci = leftCardBounds_.reduced(8, 6);
-    lci.removeFromTop(18);
-    auto lBottom = lci.removeFromBottom(24);
-    if (!bayKnobs.empty()) {
-        const int kw = lci.getWidth() / static_cast<int>(bayKnobs.size());
-        for (auto* k : bayKnobs) {
-            auto cell = lci.removeFromLeft(kw).reduced(3, 2);
-            k->label->setBounds(cell.removeFromTop(13));
-            k->slider->setBounds(cell);
-        }
-    }
-    std::vector<ToggleSlot*> leftTogs, rightTogs;
-    for (auto& t : toggles_) {
-        if (t.isLeftBay) leftTogs.push_back(&t);
-        else rightTogs.push_back(&t);
-    }
-    if (!leftTogs.empty()) {
-        const int tw = lBottom.getWidth() / static_cast<int>(leftTogs.size());
-        for (auto* t : leftTogs) t->button->setBounds(lBottom.removeFromLeft(tw).reduced(2, 1));
-    }
-
-    // Right Card: Left column = 3 stacked Manual Rows (UPPER, LOWER, PEDAL); Right column = Mode & Splits
-    auto rci = rightCardBounds_.reduced(8, 6);
+    // MIDI Card: Left column = 3 stacked Manual Rows (UPPER, LOWER, PEDAL); Right column = Mode & Splits
+    auto rci = midiCardBounds_.reduced(10, 6);
     rci.removeFromTop(18);
     auto rBottom = rci.removeFromBottom(24);
-    if (!rightTogs.empty()) {
-        const int tw = rBottom.getWidth() / static_cast<int>(rightTogs.size());
-        for (auto* t : rightTogs) t->button->setBounds(rBottom.removeFromLeft(tw).reduced(2, 1));
+    if (!toggles_.empty()) {
+        const int tw = rBottom.getWidth() / static_cast<int>(toggles_.size());
+        for (auto& t : toggles_) t.button->setBounds(rBottom.removeFromLeft(tw).reduced(2, 1));
     }
 
     auto leftCol = rci.removeFromLeft(static_cast<int>(rci.getWidth() * 0.59f));

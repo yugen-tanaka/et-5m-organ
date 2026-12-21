@@ -1,5 +1,5 @@
-#include "plugin/PluginEditor.hpp"
-#include "plugin/PluginProcessor.hpp"
+#include "PluginEditor.hpp"
+#include "PluginProcessor.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -32,28 +32,19 @@ float channelRms(const juce::AudioBuffer<float>& buf, int ch) {
     return buf.getRMSLevel(ch, 0, buf.getNumSamples());
 }
 
-float bufferDiffRms(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b) {
-    const int n = std::min(a.getNumSamples(), b.getNumSamples());
-    double sumSq = 0.0;
-    const float* a0 = a.getReadPointer(0);
-    const float* a1 = a.getReadPointer(1);
-    const float* b0 = b.getReadPointer(0);
-    const float* b1 = b.getReadPointer(1);
-    for (int i = 0; i < n; ++i) {
-        const double d0 = static_cast<double>(a0[i]) - static_cast<double>(b0[i]);
-        const double d1 = static_cast<double>(a1[i]) - static_cast<double>(b1[i]);
-        sumSq += 0.5 * (d0 * d0 + d1 * d1);
-    }
-    return static_cast<float>(std::sqrt(sumSq / static_cast<double>(std::max(1, n))));
-}
-
 } // namespace
 
-TEST_CASE("ET5M Plugin: Mono/Stereo single-bus layout, cabinet_mix blend, and Line-Out bypass", "[plugin][buses]") {
+TEST_CASE("ET5M Plugin: Mono/Stereo single-bus layout, omitted unmeasured params, and polyphonic headroom", "[plugin][buses]") {
     et5m::plugin::ET5MAudioProcessor proc;
     REQUIRE(proc.getBusCount(true) == 0);
     REQUIRE(proc.getBusCount(false) == 1);
     REQUIRE(proc.getTotalNumOutputChannels() == 2);
+
+    // Tube Amp, Cabinet, and A4 Tuning are intentionally omitted pending hardware measurements
+    REQUIRE(proc.apvts().getParameter("cabinet_mix") == nullptr);
+    REQUIRE(proc.apvts().getParameter("tube_amount") == nullptr);
+    REQUIRE(proc.apvts().getParameter("amp_cab_bypass") == nullptr);
+    REQUIRE(proc.apvts().getParameter("a4_hz") == nullptr);
 
     {
         juce::AudioProcessor::BusesLayout stereoLayout;
@@ -74,38 +65,34 @@ TEST_CASE("ET5M Plugin: Mono/Stereo single-bus layout, cabinet_mix blend, and Li
         REQUIRE_FALSE(proc.isBusesLayoutSupported(multiBusLayout));
     }
 
-    auto renderScenario = [](float mixVal, bool bypassVal) -> juce::AudioBuffer<float> {
+    auto renderPoly = [](int numChannels) -> juce::AudioBuffer<float> {
         et5m::plugin::ET5MAudioProcessor p;
         p.prepareToPlay(48000.0, 1024);
-        setParamNormalized(p.apvts(), et5m::plugin::param_ids::cabinetMix, mixVal);
-        setParamNormalized(p.apvts(), et5m::plugin::param_ids::ampCabBypass, bypassVal ? 1.0f : 0.0f);
+        p.setCurrentProgram(0); // 01. Full 1965 Console
         juce::MidiBuffer midiOn;
-        midiOn.addEvent(juce::MidiMessage::noteOn(1, 69, static_cast<juce::uint8>(100)), 0);
-        juce::AudioBuffer<float> buf(2, 4096);
+        for (int n : {60, 64, 67, 72}) midiOn.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(100)), 0);
+        for (int n : {48, 52, 55}) midiOn.addEvent(juce::MidiMessage::noteOn(2, n, static_cast<juce::uint8>(100)), 0);
+        midiOn.addEvent(juce::MidiMessage::noteOn(3, 36, static_cast<juce::uint8>(100)), 0);
+        juce::AudioBuffer<float> buf(numChannels, 4096);
         p.processBlock(buf, midiOn);
         return buf;
     };
 
-    const auto bufDir = renderScenario(0.0f, false);
-    const auto bufCab = renderScenario(1.0f, false);
-    const auto bufHalf = renderScenario(0.5f, false);
-    const auto bufBypass = renderScenario(1.0f, true);
-
-    REQUIRE(channelRms(bufDir, 0) > 1e-3f);
-    REQUIRE(channelRms(bufCab, 0) > 1e-3f);
-    REQUIRE(bufferDiffRms(bufDir, bufCab) > 1e-3f);
-
-    double maxErr = 0.0;
-    for (int i = 0; i < bufHalf.getNumSamples(); ++i) {
-        const double expectedL = 0.5 * (bufDir.getSample(0, i) + bufCab.getSample(0, i));
-        const double expectedR = 0.5 * (bufDir.getSample(1, i) + bufCab.getSample(1, i));
-        maxErr = std::max(maxErr, std::abs(static_cast<double>(bufHalf.getSample(0, i)) - expectedL));
-        maxErr = std::max(maxErr, std::abs(static_cast<double>(bufHalf.getSample(1, i)) - expectedR));
+    for (int chCount : {1, 2}) {
+        const auto buf = renderPoly(chCount);
+        REQUIRE(channelRms(buf, 0) > 1e-3f);
+        float maxAbs = 0.0f;
+        bool allFinite = true;
+        for (int ch = 0; ch < chCount; ++ch) {
+            const float* ptr = buf.getReadPointer(ch);
+            for (int i = 0; i < buf.getNumSamples(); ++i) {
+                allFinite = allFinite && std::isfinite(ptr[i]);
+                maxAbs = std::max(maxAbs, std::abs(ptr[i]));
+            }
+        }
+        REQUIRE(allFinite);
+        REQUIRE(maxAbs < 0.96f);
     }
-    REQUIRE(maxErr < 1e-6);
-
-    REQUIRE(bufferDiffRms(bufBypass, bufDir) < 1e-6f);
-    REQUIRE(bufferDiffRms(bufBypass, bufCab) > 1e-3f);
 }
 
 TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-note protection", "[plugin][midi]") {
@@ -120,10 +107,9 @@ TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-n
     setChoiceIndex(apvts, et5m::plugin::param_ids::pedalMidiCh, 7);
 
     juce::MidiBuffer midi;
-    midi.addEvent(juce::MidiMessage::noteOn(5, 72, static_cast<juce::uint8>(100)), 0); // Upper C5
-    midi.addEvent(juce::MidiMessage::noteOn(6, 52, static_cast<juce::uint8>(100)), 0); // Lower E3
-    midi.addEvent(juce::MidiMessage::noteOn(7, 40, static_cast<juce::uint8>(100)), 0); // Pedal E2
-    // Unassigned Ch 1 note should be ignored
+    midi.addEvent(juce::MidiMessage::noteOn(5, 72, static_cast<juce::uint8>(100)), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(6, 52, static_cast<juce::uint8>(100)), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(7, 40, static_cast<juce::uint8>(100)), 0);
     midi.addEvent(juce::MidiMessage::noteOn(1, 69, static_cast<juce::uint8>(100)), 0);
 
     juce::AudioBuffer<float> buf(2, 512);
@@ -132,7 +118,7 @@ TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-n
     REQUIRE(proc.activeLowerNotes() == 1);
     REQUIRE(proc.activePedalMidi() == 40);
 
-    // Live channel change before Note-Off must NOT cause stuck notes!
+    // Live channel change before Note-Off must NOT cause stuck notes
     setChoiceIndex(apvts, et5m::plugin::param_ids::upperMidiCh, 10);
     setChoiceIndex(apvts, et5m::plugin::param_ids::lowerMidiCh, 11);
     setChoiceIndex(apvts, et5m::plugin::param_ids::pedalMidiCh, 12);
@@ -142,10 +128,6 @@ TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-n
     midiOff.addEvent(juce::MidiMessage::noteOff(6, 52), 0);
     midiOff.addEvent(juce::MidiMessage::noteOff(7, 40), 0);
     proc.processBlock(buf, midiOff);
-    juce::MidiBuffer empty;
-    for (int b = 0; b < 6; ++b) {
-        proc.processBlock(buf, empty);
-    }
     REQUIRE(proc.activeUpperNotes() == 0);
     REQUIRE(proc.activeLowerNotes() == 0);
     REQUIRE(proc.activePedalMidi() == -1);
@@ -156,9 +138,9 @@ TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-n
     setParamNormalized(apvts, et5m::plugin::param_ids::lowerSplitMax, 60.0f);
 
     juce::MidiBuffer splitOn;
-    splitOn.addEvent(juce::MidiMessage::noteOn(1, 41, static_cast<juce::uint8>(100)), 0); // <=47 -> Pedal F2
-    splitOn.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(100)), 0); // 48..59 -> Lower G3
-    splitOn.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0); // >=60 -> Upper G4
+    splitOn.addEvent(juce::MidiMessage::noteOn(1, 41, static_cast<juce::uint8>(100)), 0);
+    splitOn.addEvent(juce::MidiMessage::noteOn(1, 55, static_cast<juce::uint8>(100)), 0);
+    splitOn.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0);
     proc.processBlock(buf, splitOn);
     REQUIRE(proc.activePedalMidi() == 41);
     REQUIRE(proc.activeLowerNotes() == 1);
@@ -169,9 +151,6 @@ TEST_CASE("ET5M Plugin: MIDI channel routing, Single-Keyboard Split, and stuck-n
     splitOff.addEvent(juce::MidiMessage::noteOff(1, 55), 0);
     splitOff.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
     proc.processBlock(buf, splitOff);
-    for (int b = 0; b < 6; ++b) {
-        proc.processBlock(buf, empty);
-    }
     REQUIRE(proc.activePedalMidi() == -1);
     REQUIRE(proc.activeLowerNotes() == 0);
     REQUIRE(proc.activeUpperNotes() == 0);
@@ -181,6 +160,8 @@ TEST_CASE("ET5M Plugin: CC#11 Expression, CC#7 Volume, and CC#64 Knee Sustain", 
     auto measureTailRms = [](bool sendCc64Down) -> float {
         et5m::plugin::ET5MAudioProcessor proc;
         proc.prepareToPlay(48000.0, 512);
+        setParamNormalized(proc.apvts(), et5m::plugin::param_ids::hallTone, 0.0f);
+        setParamNormalized(proc.apvts(), et5m::plugin::param_ids::sustainTimeMs, 700.0f);
         juce::AudioBuffer<float> buf(2, 512);
 
         juce::MidiBuffer on;
@@ -197,7 +178,6 @@ TEST_CASE("ET5M Plugin: CC#11 Expression, CC#7 Volume, and CC#64 Knee Sustain", 
         off.addEvent(juce::MidiMessage::noteOff(1, 69), 0);
         proc.processBlock(buf, off);
 
-        // Render 150 ms after Note-Off
         for (int b = 0; b < 14; ++b) {
             proc.processBlock(buf, empty);
         }
@@ -208,22 +188,66 @@ TEST_CASE("ET5M Plugin: CC#11 Expression, CC#7 Volume, and CC#64 Knee Sustain", 
     const float rmsSustainTail = measureTailRms(true);
     REQUIRE(rmsSustainTail > rmsDryTail * 4.0f);
 
-    // Verify CC#11 Expression & CC#7 Volume attenuate signal cleanly
+    // KNEE LEVER tablet was removed; CC#64 controls Upper sustain only without moving UPPER SUSTAIN or affecting Pedal
+    {
+        auto measurePedalTail = [&](bool cc64On, bool pedSustTabletOn, bool checkParam) -> float {
+            et5m::plugin::ET5MAudioProcessor kneeProc;
+            kneeProc.prepareToPlay(48000.0, 512);
+            REQUIRE(kneeProc.apvts().getParameter("knee_sustain") == nullptr);
+            setParamNormalized(kneeProc.apvts(), et5m::plugin::param_ids::hallTone, 0.0f);
+            setParamNormalized(kneeProc.apvts(), et5m::plugin::param_ids::upperFlute, 0.0f);
+            setParamNormalized(kneeProc.apvts(), et5m::plugin::param_ids::lowerDiapason, 0.0f);
+            setParamNormalized(kneeProc.apvts(), et5m::plugin::param_ids::pedalBourdon, 1.0f);
+            setParamNormalized(kneeProc.apvts(), et5m::plugin::param_ids::pedalSustain, pedSustTabletOn ? 1.0f : 0.0f);
+
+            juce::AudioBuffer<float> pBuf(2, 512);
+            juce::MidiBuffer pOn, pOff, pEmpty;
+            if (cc64On) {
+                pOn.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
+            }
+            pOn.addEvent(juce::MidiMessage::noteOn(3, 36, static_cast<juce::uint8>(100)), 1);
+            for (int b = 0; b < 8; ++b) {
+                kneeProc.processBlock(pBuf, (b == 0) ? pOn : pEmpty);
+            }
+            if (checkParam) {
+                // UPPER SUSTAIN tablet parameter must remain unmoved
+                REQUIRE(kneeProc.apvts().getRawParameterValue(et5m::plugin::param_ids::upperSustain)->load() < 0.5f);
+            }
+            pOff.addEvent(juce::MidiMessage::noteOff(3, 36), 0);
+            kneeProc.processBlock(pBuf, pOff);
+            for (int b = 0; b < 14; ++b) {
+                kneeProc.processBlock(pBuf, pEmpty);
+            }
+            return channelRms(pBuf, 0);
+        };
+
+        const float pedalDry      = measurePedalTail(false, false, false);
+        const float pedalWithCc64 = measurePedalTail(true,  false, true);
+        const float pedalSust     = measurePedalTail(false, true,  false);
+        REQUIRE_THAT(pedalWithCc64, Catch::Matchers::WithinRel(pedalDry, 0.01f));
+        REQUIRE(pedalSust > pedalWithCc64 * 10.0f);
+    }
+
     et5m::plugin::ET5MAudioProcessor proc;
     proc.prepareToPlay(48000.0, 1024);
     juce::AudioBuffer<float> bufFull(2, 2048);
     juce::MidiBuffer mFull;
+    juce::MidiBuffer mEmpty;
     mFull.addEvent(juce::MidiMessage::noteOn(1, 69, static_cast<juce::uint8>(100)), 0);
     proc.processBlock(bufFull, mFull);
+    proc.processBlock(bufFull, mEmpty);
     const float fullRms = channelRms(bufFull, 0);
 
     juce::AudioBuffer<float> bufQuiet(2, 2048);
     juce::MidiBuffer mCc;
-    juce::MidiBuffer mEmpty;
-    mCc.addEvent(juce::MidiMessage::controllerEvent(1, 11, 32), 0);
+    // CC#11=8 engages high-resistance dark CdS optical cell (~1 MOhm) + CC#7=64 (~-6 dB)
+    mCc.addEvent(juce::MidiMessage::controllerEvent(1, 11, 8), 0);
     mCc.addEvent(juce::MidiMessage::controllerEvent(1, 7, 64), 0);
     proc.processBlock(bufQuiet, mCc);
-    proc.processBlock(bufQuiet, mEmpty);
+    // Allow authentic 65 ms CdS optical photocell log-conductance decay (~256 ms) to settle
+    for (int b = 0; b < 6; ++b) {
+        proc.processBlock(bufQuiet, mEmpty);
+    }
     const float quietRms = channelRms(bufQuiet, 0);
     REQUIRE(quietRms < fullRms * 0.25f);
     REQUIRE(quietRms > 1e-5f);
@@ -239,19 +263,16 @@ TEST_CASE("ET5M Plugin: 5 Factory Presets and XML state roundtrip", "[plugin][pr
         REQUIRE(proc.getProgramName(i).isNotEmpty());
     }
 
-    // Configure preset + custom MIDI config + Line Out bypass
-    proc.setCurrentProgram(3); // 04. Brassy Trumpet & Horn
+    proc.setCurrentProgram(3);
     setChoiceIndex(proc.apvts(), et5m::plugin::param_ids::midiMode, 1);
     setChoiceIndex(proc.apvts(), et5m::plugin::param_ids::upperMidiCh, 9);
     setParamNormalized(proc.apvts(), et5m::plugin::param_ids::pedalSplitMax, 45.0f);
     setParamNormalized(proc.apvts(), et5m::plugin::param_ids::hallTone, 0.42f);
-    setParamNormalized(proc.apvts(), et5m::plugin::param_ids::ampCabBypass, 1.0f);
 
     juce::MemoryBlock stateBlock;
     proc.getStateInformation(stateBlock);
     REQUIRE(stateBlock.getSize() > 64);
 
-    // Load into fresh processor
     et5m::plugin::ET5MAudioProcessor restored;
     restored.setStateInformation(stateBlock.getData(), static_cast<int>(stateBlock.getSize()));
     REQUIRE(restored.getCurrentProgram() == 3);
@@ -263,7 +284,6 @@ TEST_CASE("ET5M Plugin: 5 Factory Presets and XML state roundtrip", "[plugin][pr
     REQUIRE(std::lround(getVal(et5m::plugin::param_ids::upperMidiCh)) == 9);
     REQUIRE(std::lround(getVal(et5m::plugin::param_ids::pedalSplitMax)) == 45);
     REQUIRE_THAT(getVal(et5m::plugin::param_ids::hallTone), Catch::Matchers::WithinAbs(0.42f, 0.005f));
-    REQUIRE(getVal(et5m::plugin::param_ids::ampCabBypass) > 0.5f);
     REQUIRE(getVal(et5m::plugin::param_ids::upperTrumpet) > 0.5f);
 }
 
@@ -276,9 +296,8 @@ TEST_CASE("ET5M Plugin: Offscreen 1965 GUI instantiation, resize, and screenshot
 
     et5m::plugin::ET5MAudioProcessor proc;
     proc.prepareToPlay(48000.0, 512);
-    proc.setCurrentProgram(0); // 01. Full 1965 Console (mix of ON and OFF tablets)
+    proc.setCurrentProgram(0);
 
-    // Trigger live notes so telemetry shows active voices in screenshot
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<juce::uint8>(100)), 0);
     midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0);
@@ -293,7 +312,6 @@ TEST_CASE("ET5M Plugin: Offscreen 1965 GUI instantiation, resize, and screenshot
     REQUIRE(editor->getWidth() == 920);
     REQUIRE(editor->getHeight() == 620);
 
-    // Render full 920x620 screenshot
     auto snapshot = editor->createComponentSnapshot(editor->getLocalBounds());
     REQUIRE(snapshot.isValid());
     REQUIRE(snapshot.getWidth() == 920);
@@ -314,7 +332,6 @@ TEST_CASE("ET5M Plugin: Offscreen 1965 GUI instantiation, resize, and screenshot
     REQUIRE(outPng.getSize() > 20000);
     REQUIRE(outPng.deleteFile());
 
-    // Verify dynamic resizing works without crashing or collapsing
     editor->setSize(820, 580);
     REQUIRE(editor->getWidth() == 820);
     REQUIRE(editor->getHeight() == 580);

@@ -1,13 +1,15 @@
 #pragma once
 
 #include "FactoryPresets.hpp"
-#include "PluginParams.hpp"
-#include "dsp/ET5MEngine.hpp"
+#include "PluginParameters.hpp"
+#include "et5m/ET5MEngine.hpp"
+#include "et5m/MidiRouter.hpp"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <atomic>
-#include <vector>
+#include <cstdint>
 
 namespace et5m::plugin {
 
@@ -42,45 +44,36 @@ public:
 
     juce::AudioProcessorValueTreeState& apvts() noexcept { return apvts_; }
 
-    float mainBusRms() const noexcept { return mainRms_.load(std::memory_order_relaxed); }
-    float cabinetBusRms() const noexcept { return cabRms_.load(std::memory_order_relaxed); }
-    float directBusRms() const noexcept { return dirRms_.load(std::memory_order_relaxed); }
-    float lfoRateHz() const noexcept { return lfoRateHz_.load(std::memory_order_relaxed); }
-    int activeUpperNotes() const noexcept { return upperActiveNotes_.load(std::memory_order_relaxed); }
-    int activeLowerNotes() const noexcept { return lowerActiveNotes_.load(std::memory_order_relaxed); }
-    int activePedalMidi() const noexcept { return pedalActiveMidi_.load(std::memory_order_relaxed); }
+    [[nodiscard]] float mainBusRms() const noexcept { return mainRms_.load(std::memory_order_relaxed); }
+    [[nodiscard]] int activeUpperNotes() const noexcept { return upperActiveNotes_.load(std::memory_order_relaxed); }
+    [[nodiscard]] int activeLowerNotes() const noexcept { return lowerActiveNotes_.load(std::memory_order_relaxed); }
+    [[nodiscard]] int activePedalMidi() const noexcept { return pedalActiveMidi_.load(std::memory_order_relaxed); }
 
 private:
-    void syncEngineState(const EngineState& baseState, double refA4Hz) noexcept;
-    void handleMidiController(int channel, int ccNumber, int value, const MidiRoutingConfig& midiCfg) noexcept;
-    void renderChunk(int startSample, int numSamples, juce::AudioBuffer<float>& buffer) noexcept;
+    struct ActiveMidiSlot {
+        uint8_t count{0};
+        std::array<et5m::dsp::RoutedNote, 3> targets{};
+    };
+
+    void handleMidiMessage(const juce::MidiMessage& msg) noexcept;
+    void releaseAllTrackedNotes() noexcept;
+    void updateTelemetryCounters() noexcept;
 
     juce::AudioProcessorValueTreeState apvts_;
     CachedParameterPointers rawParams_{};
     int currentProgram_{0};
 
-    ET5MEngine engine_{};
+    et5m::dsp::ET5MEngine engine_{};
+    et5m::dsp::MidiRouter router_{};
+
+    // Per (channel 0..15, note 0..127) routed-target memory prevents stuck notes if MIDI config changes mid-note
+    std::array<ActiveMidiSlot, 16 * 128> activeNotes_{};
 
     double cc11Expression_{1.0};
     double cc7Volume_{1.0};
-    bool cc64UpperSustain_{false};
-    bool cc64PedalSustain_{false};
-
-    std::vector<double> mixL_;
-    std::vector<double> mixR_;
-    std::vector<double> dirL_;
-    std::vector<double> dirR_;
-    std::vector<double> cabL_;
-    std::vector<double> cabR_;
-
-    double sumSqMix_{0.0};
-    double sumSqCab_{0.0};
-    double sumSqDir_{0.0};
+    bool cc64Sustain_{false};
 
     std::atomic<float> mainRms_{0.0f};
-    std::atomic<float> cabRms_{0.0f};
-    std::atomic<float> dirRms_{0.0f};
-    std::atomic<float> lfoRateHz_{0.0f};
     std::atomic<int> upperActiveNotes_{0};
     std::atomic<int> lowerActiveNotes_{0};
     std::atomic<int> pedalActiveMidi_{-1};
