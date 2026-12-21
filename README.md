@@ -119,6 +119,13 @@ You can also use the included presets in `CMakePresets.json`: `linux-release`, `
 
 ---
 
+## Reference / 回路図の出典
+
+- The circuit models in this project are derived from schematics published in *Denshi Gakki to Denki Gakki no Subete* (`電子楽器と電気楽器のすべて`), Seibundo Shinkosha, Tokyo, 1966 (CiNii Books NCID: [BA31698350](https://ci.nii.ac.jp/ncid/BA31698350)).
+- 本プロジェクトの物理回路モデルは、以下の文献に掲載された回路図を出典としています：誠文堂新光社『電子楽器と電気楽器のすべて』誠文堂新光社、1966年（CiNii Books NCID: [BA31698350](https://ci.nii.ac.jp/ncid/BA31698350)）。
+
+---
+
 ## License & Disclaimer / ライセンス・免責事項
 
 - **License**: Released under the **GNU Affero General Public License v3.0 (AGPLv3)** (see [LICENSE](LICENSE)). Pre-built binaries combine AGPLv3 code (this project and [JUCE 8.0.18-security](https://github.com/juce-framework/JUCE/tree/8.0.18-security)) with permissive third-party components, including the bundled Steinberg VST 3 SDK 3.8.0 (MIT License).
