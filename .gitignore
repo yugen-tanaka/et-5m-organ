@@ -6,6 +6,7 @@
 
 # C++ / CMake / JUCE build & packaging
 build/
+build-*/
 cmake-build-*/
 dist_stage/
 dist_out/
@@ -16,4 +17,5 @@ validation-logs/
 *.dylib
 *.vst3
 *.component
+*.appex
 *.exe
